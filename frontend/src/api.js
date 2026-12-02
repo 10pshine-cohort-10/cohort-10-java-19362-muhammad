@@ -1,31 +1,43 @@
 const API_BASE_URL = "http://localhost:8080";
 
-// localStorage block ho to token yahan memory mein rahega
+// Token memory mein sirf tab kaam aata hai jab localStorage block ho
 let memoryToken = null;
+let storageBlocked = false;
 
 export function getToken() {
-  try {
-    return localStorage.getItem("token") ?? memoryToken;
-  } catch {
-    return memoryToken;
+  if (!storageBlocked) {
+    try {
+      const stored = localStorage.getItem("token");
+      // Storage ka jawab (null bhi) hi sach hai: dusre tab ne logout kiya ho to null milega
+      memoryToken = stored;
+      return stored;
+    } catch {
+      storageBlocked = true;
+    }
   }
+  return memoryToken;
 }
 
 export function setToken(token) {
   memoryToken = token;
+  if (storageBlocked) return;
+
   try {
     localStorage.setItem("token", token);
   } catch {
-    // Storage unavailable: token sirf memory mein rahega
+    // Storage nahi chal raha: ab token sirf memory mein rahega
+    storageBlocked = true;
   }
 }
 
 export function clearToken() {
   memoryToken = null;
+  if (storageBlocked) return;
+
   try {
     localStorage.removeItem("token");
   } catch {
-    // Storage unavailable: memory pehle hi clear ho chuki hai
+    storageBlocked = true;
   }
 }
 
@@ -62,8 +74,9 @@ export async function apiRequest(path, options = {}) {
 
   const data = await readResponse(response);
 
-  // Protected API par expired/invalid token aaye to local session clear karo.
-  if (response.status === 401) {
+  // Session expiry sirf protected request par maani jayegi jisme token bheja gaya tha.
+  // Login/register ka 401 (galat password) form ke error handler tak jaye, session na hatay.
+  if (response.status === 401 && token && !isPublicApi) {
     clearToken();
     window.dispatchEvent(new Event("auth:unauthorized"));
   }
