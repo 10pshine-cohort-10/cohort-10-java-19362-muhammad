@@ -5,10 +5,12 @@ import com.tenpearls.Contact_management_system.User.User;
 import com.tenpearls.Contact_management_system.User.UserRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -37,9 +39,9 @@ private final JwtService jwtService;
         String email = dto.getEmail();
         String password = dto.getPassword();
 //check the password is not null and the length is at least 8 characters
-        boolean validPassword = Stream.of(password)
-                .filter(Objects::nonNull)
-                .anyMatch(p -> p.length() >= 8);
+        boolean validPassword = password != null
+                && !password.isBlank()
+                && password.length() >= 8;
 //check weather emailis not null and the format in email format
         boolean validEmail = Stream.of(email)
                 .filter(Objects::nonNull)
@@ -47,6 +49,10 @@ private final JwtService jwtService;
 
         if (!validPassword) {
             return ResponseEntity.badRequest().body("Password must be at least 8 characters");
+        }
+
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            return ResponseEntity.badRequest().body("Password must not exceed 72 bytes");
         }
 
         if (!validEmail) {
@@ -64,7 +70,15 @@ private final JwtService jwtService;
         user.setFirstName(dto.getFirstname());
         user.setLastName(dto.getLastname());
         user.setPassword(passwordEncoder.encode(password));
-        userRepository.save(user);
+        try {
+
+            userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException ex) {
+            // Do requests ek saath aayin aur dusri unique constraint se takra gayi
+            log.warn("Registration failed: duplicate email detected at save");
+            return ResponseEntity.badRequest().body("User already exists");
+        }
+
         log.info("User registered with id: {}", user.getId());
         return ResponseEntity.ok("Registration successful");
     }

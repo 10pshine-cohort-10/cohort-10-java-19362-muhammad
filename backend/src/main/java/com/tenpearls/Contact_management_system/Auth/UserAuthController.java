@@ -2,7 +2,6 @@ package com.tenpearls.Contact_management_system.Auth;
 
 
 import com.tenpearls.Contact_management_system.User.User;
-import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;

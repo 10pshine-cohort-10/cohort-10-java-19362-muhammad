@@ -1,4 +1,4 @@
-package com.haris.Contact_management_system;
+package com.tenpearls.Contact_management_system;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;

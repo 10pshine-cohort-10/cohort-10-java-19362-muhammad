@@ -30,7 +30,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
             String authrizationheader = request.getHeader("Authorization");
             if(authrizationheader == null || !authrizationheader.startsWith("Bearer ")){
-                System.out.println("Invalid or empty Authorization header :"+authrizationheader);
+//                System.out.println("Invalid or empty Authorization header :"+authrizationheader);
                 filterChain.doFilter(request, response);
                 return;
             }

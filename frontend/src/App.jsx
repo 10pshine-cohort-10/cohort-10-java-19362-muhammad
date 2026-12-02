@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { apiRequest, clearToken, getToken } from "./api";
-import { getTokenExpiry, isTokenExpired, logoutAndRedirect } from "./auth";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { apiRequest, clearToken, getToken, setToken } from "./api";
+import { getTokenExpiry, isTokenExpired } from "./auth";
 import "./App.css";
 
 function getRoute() {
@@ -61,6 +61,51 @@ function Login({ onLogin }) {
   const [showPassword, setShowPassword] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
 
+  const forgotButtonRef = useRef(null);
+  const modalRef = useRef(null);
+  const closeButtonRef = useRef(null);
+
+  // Modal band karo aur focus wapas "Forgot password?" button par bhejo
+  const closeForgot = useCallback(() => {
+    setForgotOpen(false);
+    forgotButtonRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!forgotOpen) return;
+
+    // Modal khulte hi focus andar le jao
+    closeButtonRef.current?.focus();
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        closeForgot();
+        return;
+      }
+
+      // Tab key se focus modal ke andar hi ghoomta rahe
+      if (event.key !== "Tab") return;
+      const focusable = modalRef.current?.querySelectorAll(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      );
+      if (!focusable || focusable.length === 0) return;
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [forgotOpen, closeForgot]);
+
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
@@ -76,7 +121,7 @@ function Login({ onLogin }) {
         throw new Error("Login response did not contain a token. Check your backend response.");
       }
 
-      localStorage.setItem("token", result.token);
+      setToken(result.token);
       onLogin();
       go("/dashboard");
     } catch (err) {
@@ -104,7 +149,7 @@ function Login({ onLogin }) {
 
         <div className="label-row">
           <label htmlFor="login-password">Password</label>
-          <button type="button" className="text-link forgot-link" onClick={() => setForgotOpen(true)}>
+          <button type="button" className="text-link forgot-link" ref={forgotButtonRef} onClick={() => setForgotOpen(true)}>
             Forgot password?
           </button>
         </div>
@@ -125,13 +170,20 @@ function Login({ onLogin }) {
       </form>
 
       {forgotOpen && (
-        <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setForgotOpen(false)}>
-          <div className="modal">
-            <button className="modal-close" onClick={() => setForgotOpen(false)} aria-label="Close">×</button>
-            <div className="modal-icon">✉</div>
-            <h3>Reset your password</h3>
-            <p>Password reset UI is ready. To send a reset email, your backend needs a forgot-password endpoint.</p>
-            <button className="primary-button" onClick={() => setForgotOpen(false)}>Got it</button>
+        <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && closeForgot()}>
+          <div
+            className="modal"
+            ref={modalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="forgot-title"
+            aria-describedby="forgot-desc"
+          >
+            <button className="modal-close" ref={closeButtonRef} onClick={closeForgot} aria-label="Close">×</button>
+            <div className="modal-icon" aria-hidden="true">✉</div>
+            <h3 id="forgot-title">Reset your password</h3>
+            <p id="forgot-desc">Password reset UI is ready. To send a reset email, your backend needs a forgot-password endpoint.</p>
+            <button className="primary-button" onClick={closeForgot}>Got it</button>
           </div>
         </div>
       )}
@@ -359,11 +411,21 @@ export default function App() {
   useEffect(() => {
     const handleUnauthorized = () => handleLogout();
     const handleAuthChanged = () => setAuthTick((value) => value + 1);
+
+    // Dusre tab mein token badle (login/logout) to yahan timer dobara lagao
+    const handleStorage = (event) => {
+      if (event.key === "token" || event.key === null) {
+        setAuthTick((value) => value + 1);
+      }
+    };
+
     window.addEventListener("auth:unauthorized", handleUnauthorized);
     window.addEventListener("auth:changed", handleAuthChanged);
+    window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener("auth:unauthorized", handleUnauthorized);
       window.removeEventListener("auth:changed", handleAuthChanged);
+      window.removeEventListener("storage", handleStorage);
     };
   }, [handleLogout]);
 
@@ -383,7 +445,15 @@ export default function App() {
 
     const expiry = getTokenExpiry(token);
     const timer = expiry
-      ? window.setTimeout(handleLogout, Math.max(0, expiry - Date.now()))
+      ? window.setTimeout(() => {
+          // Sirf tab logout karo jab stored token wohi ho jiske liye timer laga tha.
+          // Warna dusre tab ka naya token delete ho jata.
+          if (getToken() === token) {
+            handleLogout();
+          } else {
+            setAuthTick((value) => value + 1);
+          }
+        }, Math.max(0, expiry - Date.now()))
       : null;
 
     const handleVisibility = () => {
@@ -402,7 +472,8 @@ export default function App() {
 
   if (route === "/register") return <Register />;
   if (route === "/dashboard") {
-    if (!getToken() || isTokenExpired(getToken())) {
+    const token = getToken();
+    if (!token || isTokenExpired(token)) {
       return <Login onLogin={() => setAuthTick((value) => value + 1)} />;
     }
     return <Dashboard onLogout={handleLogout} />;
