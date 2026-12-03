@@ -31,6 +31,9 @@ target/
 hs_err_pid*
 HELP.md
 
+
+package-lock.json
+**/package-lock.json
 # ===== Frontend (React + Vite) =====
 node_modules/
 **/node_modules/
