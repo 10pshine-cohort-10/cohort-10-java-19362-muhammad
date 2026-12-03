@@ -32,8 +32,9 @@ export function setToken(token) {
 
 export function clearToken() {
   memoryToken = null;
-  if (storageBlocked) return;
 
+  // Hamesha removeItem try karo, warna purana token storage mein reh sakta hai.
+  // Agar storage waqai block ho to catch error sambhal leta hai.
   try {
     localStorage.removeItem("token");
   } catch {
@@ -74,9 +75,14 @@ export async function apiRequest(path, options = {}) {
 
   const data = await readResponse(response);
 
+  // Request ke dauran dusre tab ne naya token save kiya ho to purane request ka 401
+  // naye session ko logout na kare.
+  const currentToken = getToken();
+  const sessionStillCurrent = currentToken === token || currentToken === null;
+
   // Session expiry sirf protected request par maani jayegi jisme token bheja gaya tha.
   // Login/register ka 401 (galat password) form ke error handler tak jaye, session na hatay.
-  if (response.status === 401 && token && !isPublicApi) {
+  if (response.status === 401 && token && !isPublicApi && sessionStillCurrent) {
     clearToken();
     window.dispatchEvent(new Event("auth:unauthorized"));
   }

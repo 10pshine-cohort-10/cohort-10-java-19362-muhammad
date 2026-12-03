@@ -60,7 +60,8 @@ macOS / Linux:
 export SPRING_DATASOURCE_URL="jdbc:postgresql://localhost:5432/contact_management"
 export SPRING_DATASOURCE_USERNAME="postgres"
 export SPRING_DATASOURCE_PASSWORD="your_db_password"
-export JWT_SECRET="$(openssl rand -base64 32)"
+export JWT_SECRET="$(head -c 32 /dev/urandom | base64)"
+# Alternative if OpenSSL is installed: export JWT_SECRET="$(openssl rand -base64 32)"
 ```
 
 **JWT secret requirements:** `JWT_SECRET` must be a standard Base64-encoded value generated from at least 32 random bytes (256 bits). The backend Base64-decodes it, so a plain text phrase will not work, and a shorter key is rejected at startup. The commands above generate a valid value.
